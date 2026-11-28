@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.sv text eol=lf
+*.py text eol=lf
+*.s text eol=lf
+*.hex text eol=lf
+Makefile text eol=lf
