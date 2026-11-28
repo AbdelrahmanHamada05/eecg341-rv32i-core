@@ -9,7 +9,7 @@ This repository is the starter skeleton for building a 5-stage pipelined **RV32I
 
 ## 1. Project Phases & Outline
 
-There are **no intermediate submissions or milestones**. The phases below are provided purely as a structured outline to guide your implementation and verification before the single final submission.
+The phases below are provided purely as a structured outline to guide your implementation and verification before the final submission.
 
 | Phase | Core Scope & Objectives | Key Starter Files |
 | :--- | :--- | :--- |
