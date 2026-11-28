@@ -4,9 +4,9 @@
 
 ## Cover Page
 
-* **Course:** Computer Architecture (Cairo University — ECE)
-* **Project:** 5-Stage Pipelined RV32I Processor (SystemVerilog + Verilator)
-* **Group Number:** `[Insert Group #]`
+* **Course:** [EECG341] Advanced Processor Architecture (Cairo University — Faculty of Engineering - EECE Department)
+* **Project:** 5-Stage Pipelined RV32I Processor 
+* **Group Name:** `[Insert Group Name]`
 * **Demo Video Link:** `[Insert Google Drive / Unlisted YouTube Link — Ensure View Access Is Enabled]`
 
 ### Group Members & Contributions
@@ -17,8 +17,8 @@
 | 2 | | | |
 | 3 | | | |
 | 4 | | | |
-| 5 | *(if applicable)* | | |
-| 6 | *(if applicable)* | | |
+| 5 | | | |
+| 6 | | | |
 
 ---
 
