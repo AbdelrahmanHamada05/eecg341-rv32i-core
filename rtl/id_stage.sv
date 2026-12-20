@@ -28,8 +28,12 @@ module id_stage import rv32i_pkg::*; (
   assign opcode   = instr[6:0];
   assign funct3   = instr[14:12];
   assign funct7   = instr[31:25];
-  assign rs1_addr = instr[19:15];
-  assign rs2_addr = instr[24:20];
+  // Present x0 for unused source fields so immediates cannot cause a load-use stall.
+  logic uses_rs1, uses_rs2;
+  assign uses_rs2 = opcode inside {7'b0110011, 7'b0100011, 7'b1100011}; // register ALU, store, branch
+  assign uses_rs1 = uses_rs2 || opcode inside {7'b0010011, 7'b0000011, 7'b1100111}; // immediate ALU, load, JALR
+  assign rs1_addr = uses_rs1 ? instr[19:15] : 5'd0;
+  assign rs2_addr = uses_rs2 ? instr[24:20] : 5'd0;
   assign rd_addr  = instr[11:7];
 
   regfile regfile_inst (
