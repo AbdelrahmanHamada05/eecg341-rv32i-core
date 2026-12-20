@@ -5,6 +5,14 @@
 
 This repository is the starter skeleton for building a 5-stage pipelined **RV32I** processor in SystemVerilog. It includes a working datapath skeleton (`rtl/`), module stubs for all phases, a standalone RV32I assembler (`sw/asm.py`), an expanded reference simulator (`sw/golden_model.py`), and a Verilator testbench harness (`tb/tb_core.sv`).
 
+## Verified project results
+
+### Phase 0
+
+Run `make test PROGRAM=tb/programs/phase0_basic.s` on the original RTL. The 20-instruction baseline passed with Verilator 5.032. All 10 register-write and store records matched the reference model. The program stored 0x100b at address 0x20, loaded it into x8 and produced 0x100e in x9. EBREAK reached writeback after 23 testbench cycles.
+
+[Load at PC 0x38 passing through all five stages](docs/results/phase0-load.png)
+
 ---
 
 ## 1. Project Phases & Outline
