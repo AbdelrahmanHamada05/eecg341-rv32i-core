@@ -6,3 +6,6 @@ retire_log.txt
 golden_log.txt
 __pycache__/
 .DS_Store
+obj_bonus/
+bonus_runs/
+coverage.dat

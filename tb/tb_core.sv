@@ -116,4 +116,7 @@ module tb_core;
     end
   end
 
+
+  `include "tb/bonus.svh"
+
 endmodule : tb_core
