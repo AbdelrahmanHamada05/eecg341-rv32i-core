@@ -54,10 +54,6 @@ module id_stage import rv32i_pkg::*; (
   assign imm_u = {instr[31:12], 12'd0};
   assign imm_j = {{11{instr[31]}}, instr[31], instr[19:12], instr[20], instr[30:21], 1'b0};
 
-  /* verilator lint_off UNUSEDSIGNAL */
-  logic [31:0] imm_b_phase2_unused;
-  assign imm_b_phase2_unused = imm_b; // Used when Phase 2 branch decode is enabled
-  /* verilator lint_on UNUSEDSIGNAL */
 
   always_comb begin
     ctrl = '0;
@@ -186,9 +182,14 @@ module id_stage import rv32i_pkg::*; (
         end
       end
 
+      7'b1100011: begin // BRANCH
+        ctrl.illegal       = funct3 inside {3'b010, 3'b011};
+        ctrl.is_branch     = !ctrl.illegal;
+        ctrl.branch_funct3 = funct3;
+        imm                = imm_b;
+      end
+
       default: begin
-        // Phase 2: Add 7'b1100011 (Branches: BEQ/BNE/BLT/BGE/BLTU/BGEU)
-        // using imm_b, ctrl.is_branch = 1'b1, and ctrl.branch_funct3 = funct3.
         ctrl.illegal = 1'b1;
       end
     endcase
