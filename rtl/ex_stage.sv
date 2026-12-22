@@ -94,5 +94,4 @@ module ex_stage import rv32i_pkg::*; (
     end
 
   end
-
 endmodule : ex_stage

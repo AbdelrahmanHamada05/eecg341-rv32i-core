@@ -16,7 +16,10 @@ module tb_core;
   logic clk   = 1'b0;
   logic rst_n = 1'b0;
 
+  logic dynamic_en;
+  initial dynamic_en = !$test$plusargs("static");
   core_top dut (
+      .dynamic_en,
       .clk  (clk),
       .rst_n(rst_n)
   );
@@ -27,6 +30,23 @@ module tb_core;
   string  program_hex;
   int     max_cycles;
   int     cycle_count = 0;
+
+  int retired, branches, misses, traps;
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      retired <= 0;
+      branches <= 0;
+      misses <= 0;
+      traps <= 0;
+    end else begin
+      if (dut.trap_ex) traps <= traps + 1;
+      if (dut.memwb_valid_q) retired <= retired + 1;
+      if (dut.resolve_branch) begin
+        branches <= branches + 1;
+        if (dut.mispredict) misses <= misses + 1;
+      end
+    end
+  end
 
   initial begin
     if (!$value$plusargs("PROGRAM=%s", program_hex))
@@ -66,6 +86,7 @@ module tb_core;
       // Held in reset: no trace logging
     end else if (dut.memwb_valid_q) begin
       if (dut.memwb_ctrl_q.is_ebreak) begin
+        $display("METRICS retired=%0d branches=%0d misses=%0d traps=%0d", retired+1, branches, misses, traps);
         $fclose(trace_fd);
         $display("tb_core: EBREAK retired at PC=0x%08h after %0d cycles (%s)",
                  retire_pc, cycle_count, program_hex);

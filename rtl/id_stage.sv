@@ -90,6 +90,8 @@ module id_stage import rv32i_pkg::*; (
         ctrl.opb_sel   = OP_B_IMM;
         ctrl.wb_sel    = WB_ALU;
         imm = imm_i;
+        ctrl.illegal = (funct3 == 3'b001 && funct7 != 0) ||
+                       (funct3 == 3'b101 && !(funct7 inside {7'h00, 7'h20}));
         unique case (funct3)
           3'b000:  ctrl.alu_op = ALU_ADD;
           3'b111:  ctrl.alu_op = ALU_AND;
@@ -162,6 +164,7 @@ module id_stage import rv32i_pkg::*; (
       end
 
       7'b1100111: begin // JALR
+        ctrl.illegal = funct3 != 0;
         ctrl.reg_write = 1'b1;
         ctrl.is_jump   = 1'b1;
         ctrl.opa_sel   = OP_A_RS1;
@@ -171,11 +174,10 @@ module id_stage import rv32i_pkg::*; (
         imm = imm_i;
       end
 
-      7'b1110011: begin // SYSTEM (EBREAK = halt; ECALL arrives in Phase 2)
+      7'b1110011: begin // SYSTEM
         if (instr == 32'h0010_0073) begin
           ctrl.is_ebreak = 1'b1;
         end else if (instr == 32'h0000_0073) begin
-          // Phase 2: set ctrl.is_ecall = 1'b1 and wire exception redirect
           ctrl.is_ecall  = 1'b1;
         end else begin
           ctrl.illegal   = 1'b1;

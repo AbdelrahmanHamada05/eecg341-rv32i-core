@@ -7,6 +7,7 @@
 // ============================================================
 module core_top import rv32i_pkg::*; (
     input logic clk,
+    input logic dynamic_en,
     input logic rst_n
 );
 
@@ -16,12 +17,27 @@ module core_top import rv32i_pkg::*; (
   logic        jump_taken_ex;
   logic [31:0] jump_target_ex;
 
+  localparam logic [31:0] TRAP_VECTOR = 32'h100;
+  logic redirect, trap_ex, misaligned, halt_ex;
+  logic [31:0] redirect_pc;
+
+  logic pred_taken, resolve_branch, mispredict;
+  logic [31:0] pred_target, predicted_pc, ifid_next_q, idex_next_q, actual_pc;
+
+  branch_predictor predictor (
+      .clk, .rst_n, .fetch_pc(if_pc), .pred_taken, .pred_target,
+      .update_en(resolve_branch && dynamic_en), .update_pc(idex_pc_q),
+      .update_taken(jump_taken_ex), .update_target(jump_target_ex)
+  );
+  assign predicted_pc = dynamic_en && pred_taken ? pred_target : if_pc + 4;
+
   if_stage if_stage_inst (
+      .predicted_pc,
       .clk           (clk),
       .rst_n         (rst_n),
       .stall         (stall_if),
-      .pc_sel_jump   (jump_taken_ex),
-      .pc_jump_target(jump_target_ex),
+      .pc_sel_jump   (redirect),
+      .pc_jump_target(redirect_pc),
       .pc_out        (if_pc),
       .instr_out     (if_instr)
   );
@@ -35,12 +51,13 @@ module core_top import rv32i_pkg::*; (
       ifid_valid_q <= 1'b0;
       ifid_pc_q    <= 32'd0;
       ifid_instr_q <= 32'h0000_0013; // NOP
-    end else if (jump_taken_ex) begin
+    end else if (redirect) begin
       ifid_valid_q <= 1'b0;
       ifid_pc_q    <= 32'd0;
       ifid_instr_q <= 32'h0000_0013;
     end else if (!stall_id) begin
       ifid_valid_q <= 1'b1;
+      ifid_next_q  <= predicted_pc;
       ifid_pc_q    <= if_pc;
       ifid_instr_q <= if_instr;
     end
@@ -87,7 +104,7 @@ module core_top import rv32i_pkg::*; (
       idex_rs1_addr_q <= 5'd0;
       idex_rs2_addr_q <= 5'd0;
       idex_rd_addr_q  <= 5'd0;
-    end else if (jump_taken_ex || bubble_ex) begin
+    end else if (redirect || bubble_ex) begin
       idex_valid_q    <= 1'b0;
       idex_ctrl_q     <= '0;
       idex_pc_q       <= 32'd0;
@@ -100,6 +117,7 @@ module core_top import rv32i_pkg::*; (
     end else begin
       idex_valid_q    <= ifid_valid_q;
       idex_ctrl_q     <= ifid_valid_q ? id_ctrl : '0;
+      idex_next_q     <= ifid_next_q;
       idex_pc_q       <= ifid_pc_q;
       idex_rs1_q      <= id_rs1_data;
       idex_rs2_q      <= id_rs2_data;
@@ -135,6 +153,18 @@ module core_top import rv32i_pkg::*; (
       .jump_taken    (jump_taken_ex)
   );
 
+  // Resolve all synchronous faults at EX. Older MEM and WB entries drain.
+  assign misaligned = (idex_ctrl_q.mem_read || idex_ctrl_q.mem_write) &&
+      ((idex_ctrl_q.mem_size == 2 && |ex_alu_result[1:0]) ||
+       (idex_ctrl_q.mem_size == 1 && ex_alu_result[0]));
+  assign trap_ex = idex_valid_q && (idex_ctrl_q.illegal || idex_ctrl_q.is_ecall || misaligned);
+  assign halt_ex = idex_valid_q && idex_ctrl_q.is_ebreak;
+  assign resolve_branch = idex_valid_q && idex_ctrl_q.is_branch;
+  assign actual_pc = jump_taken_ex ? jump_target_ex : idex_pc_q + 4;
+  assign mispredict = resolve_branch && idex_next_q != actual_pc;
+  assign redirect = trap_ex || halt_ex || mispredict || (idex_valid_q && idex_ctrl_q.is_jump);
+  assign redirect_pc = trap_ex ? TRAP_VECTOR : halt_ex ? idex_pc_q : actual_pc;
+
   // ============== EX/MEM register ==============
   logic        exmem_valid_q;
   logic [31:0] exmem_store_data_q;
@@ -149,8 +179,8 @@ module core_top import rv32i_pkg::*; (
       exmem_pc4_q        <= 32'd0;
       exmem_rd_addr_q    <= 5'd0;
     end else begin
-      exmem_valid_q      <= idex_valid_q;
-      exmem_ctrl_q       <= idex_ctrl_q;
+      exmem_valid_q      <= idex_valid_q && !trap_ex;
+      exmem_ctrl_q       <= trap_ex ? '0 : idex_ctrl_q;
       exmem_alu_result_q <= ex_alu_result;
       exmem_store_data_q <= ex_store_data;
       exmem_pc4_q        <= idex_pc_q + 32'd4;

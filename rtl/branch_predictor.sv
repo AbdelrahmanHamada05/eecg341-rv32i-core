@@ -1,16 +1,3 @@
-// ============================================================
-// branch_predictor.sv — PHASE 2 STUB
-// ------------------------------------------------------------
-// Default behavior: Static "always not-taken" predictor.
-//
-// Phase 2 TODO:
-//   1. First verify branch execution & misprediction flushing
-//      with this static not-taken stub.
-//   2. Upgrade to a 2-bit saturating-counter BHT + small BTB
-//      (e.g., 32 or 64 entries indexed by PC[7:2]).
-//   3. Compare misprediction rate and CPI (static vs. dynamic)
-//      in your final report.
-// ============================================================
 module branch_predictor #(
     parameter int ENTRIES = 64
 ) (
@@ -29,11 +16,30 @@ module branch_predictor #(
     input  logic [31:0] update_target
 );
 
-  /* verilator lint_off UNUSEDSIGNAL */
-  // ---------------- STUB: replace in Phase 2 ----------------
-  assign pred_taken  = 1'b0;
-  assign pred_target = fetch_pc + 32'd4;
-  // ---------------- end stub ----------------
-  /* verilator lint_on UNUSEDSIGNAL */
+  localparam int W = $clog2(ENTRIES);
+  logic [1:0] history [0:ENTRIES-1];
+  logic [31:0] tags [0:ENTRIES-1], targets [0:ENTRIES-1];
+  logic [ENTRIES-1:0] valid;
+  wire [W-1:0] query = fetch_pc[W+1:2];
+  wire [W-1:0] slot = update_pc[W+1:2];
 
+  assign pred_taken = valid[query] && tags[query] == fetch_pc && history[query][1];
+  assign pred_target = targets[query];
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      valid <= '0;
+      for (int i = 0; i < ENTRIES; i++) history[i] <= 2'b01;
+    end else if (update_en) begin
+      valid[slot] <= 1;
+      tags[slot] <= update_pc;
+      targets[slot] <= update_target;
+      if (!valid[slot] || tags[slot] != update_pc)
+        history[slot] <= update_taken ? 2'b10 : 2'b00;
+      else if (update_taken && history[slot] != 3)
+        history[slot] <= history[slot] + 1'b1;
+      else if (!update_taken && history[slot] != 0)
+        history[slot] <= history[slot] - 1'b1;
+    end
+  end
 endmodule : branch_predictor
