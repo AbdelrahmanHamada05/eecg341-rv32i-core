@@ -1,47 +1,52 @@
 // ============================================================
-// cache.sv — PHASE 3 STUB (Direct-Mapped or 2-Way Cache)
+// cache.sv — Phase 3: Direct-mapped data cache
 // ------------------------------------------------------------
-// Phase 3 TODO:
-//   Implement a configurable direct-mapped or 2-way
-//   set-associative cache with hit/miss detection, stall
-//   handshaking (`ready`), and fixed-latency backing memory
-//   access on misses. Track hit/miss counters for your report.
-// ============================================================
+
+// Blocking direct-mapped data cache. The CPU holds a request until ready.
+// A miss reads one aligned word per beat, then retries the original access.
 module cache #(
-    parameter int NUM_SETS   = 16,
-    parameter int BLOCK_SIZE = 16, // bytes per cache line
-    parameter int ASSOC      = 1   // 1 = direct-mapped, 2 = 2-way
+    parameter int NUM_SETS = 16
 ) (
-    input  logic        clk,
-    input  logic        rst_n,
-
-    // CPU-side request interface
-    input  logic        req_valid,
-    input  logic        req_we,
-    input  logic [31:0] req_addr,
-    input  logic [31:0] req_wdata,
-    input  logic [1:0]  req_size,
-    output logic [31:0] resp_rdata,
-    output logic        resp_ready,
-
-    // Backing-memory interface
-    output logic        mem_req_valid,
-    output logic        mem_req_we,
-    output logic [31:0] mem_req_addr,
-    output logic [31:0] mem_req_wdata,
-    input  logic [31:0] mem_resp_rdata,
-    input  logic        mem_resp_ready
+    input logic clk, rst_n, req_valid, req_we,
+    input logic [31:0] req_addr, req_wdata,
+    input logic [1:0] req_size,
+    input logic [31:0] mem_resp_rdata,
+    output logic [31:0] mem_req_addr, resp_rdata,
+    output logic resp_ready, miss
 );
+  localparam int W = $clog2(NUM_SETS);
+  logic [NUM_SETS-1:0] valid;
+  logic [31:4+W] tag [0:NUM_SETS-1];
+  logic [31:0] data [0:NUM_SETS-1][0:3];
+  logic [1:0] beat;
+  wire [W-1:0] idx = req_addr[W+3:4];
+  wire [1:0] word_idx = req_addr[3:2];
+  wire hit = valid[idx] && tag[idx] == req_addr[31:4+W];
+  wire [4:0] shift = {req_addr[1:0], 3'b000};
+  wire [31:0] mask = (req_size == 0 ? 32'hff :
+                      req_size == 1 ? 32'hffff : 32'hffff_ffff) << shift;
+  wire [31:0] word_data = data[idx][word_idx];
 
-  /* verilator lint_off UNUSEDSIGNAL */
-  // ---------------- STUB: pass-through until Phase 3 ----------------
-  assign mem_req_valid = req_valid;
-  assign mem_req_we    = req_we;
-  assign mem_req_addr  = req_addr;
-  assign mem_req_wdata = req_wdata;
-  assign resp_rdata    = mem_resp_rdata;
-  assign resp_ready    = mem_resp_ready;
-  // ---------------- end stub ----------------
-  /* verilator lint_on UNUSEDSIGNAL */
+  assign resp_ready = !req_valid || hit;
+  assign miss = req_valid && !hit && beat == 0;
+  assign mem_req_addr = hit ? req_addr : {req_addr[31:4], beat, 2'b00};
+  assign resp_rdata = word_data >> shift;
 
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      valid <= '0;
+      beat <= 0;
+    end else if (req_valid) begin
+      if (!hit) begin
+        data[idx][beat] <= mem_resp_rdata;
+        beat <= beat + 1'b1;
+        if (beat == 3) begin
+          tag[idx] <= req_addr[31:4+W];
+          valid[idx] <= 1;
+        end
+      end else if (req_we) begin
+        data[idx][word_idx] <= (word_data & ~mask) | ((req_wdata << shift) & mask);
+      end
+    end
+  end
 endmodule : cache
