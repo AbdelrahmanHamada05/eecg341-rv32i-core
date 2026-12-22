@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 POINTS = re.findall(
-    r"^(cov_\\w+): cover property",
+    r"^(cov_\w+): cover property",
     Path("tb/bonus.svh").read_text(encoding="utf8"),
     re.M,
 )
@@ -18,7 +18,7 @@ def read_points(path):
         for line in stream:
             if b"v_user/" not in line:
                 continue
-            point = re.search(rb"\\x01o\\x02(cov_\\w+)\\x01", line)
+            point = re.search(rb"\x01o\x02(cov_\w+)\x01", line)
             if point:
                 key = point[1].decode()
                 if key in hits:
