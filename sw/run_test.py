@@ -21,7 +21,7 @@ def main():
     parser.add_argument("program", help="Path to .s or .hex test program")
     parser.add_argument("--sim", default="obj_dir/Vtb_core", help="Path to Verilator binary")
     parser.add_argument("--max-cycles", type=int, default=1000)
-    parser.add_argument("--trap-vector", default=None, help="Optional Phase 2 trap handler PC")
+    parser.add_argument("--trap-vector", default="0x100", help="Optional Phase 2 trap handler PC")
     args = parser.parse_args()
 
     prog_path = args.program
@@ -41,10 +41,13 @@ def main():
         sys.exit(1)
 
     print(f"== Running RTL simulation on {hex_path} ==")
-    subprocess.run(
+    run = subprocess.run(
         [sim_bin, f"+PROGRAM={hex_path}", f"+MAX_CYCLES={args.max_cycles}"],
-        check=True,
+        check=True, stdout=subprocess.PIPE, text=True,
     )
+    print(run.stdout, end="")
+    if "EBREAK retired" not in run.stdout:
+        sys.exit("RTL did not retire EBREAK")
 
     print(f"== Running golden model on {hex_path} ==")
     gm_cmd = [
@@ -54,7 +57,10 @@ def main():
     ]
     if args.trap_vector is not None:
         gm_cmd += ["--trap-vector", args.trap_vector]
-    subprocess.run(gm_cmd, check=True)
+    model = subprocess.run(gm_cmd, check=True, stdout=subprocess.PIPE, text=True)
+    print(model.stdout, end="")
+    if "halted (EBREAK" not in model.stdout:
+        sys.exit("Reference did not reach EBREAK")
 
     with open("golden_log.txt", "r", encoding="utf-8") as f:
         golden_lines = f.readlines()
@@ -67,7 +73,7 @@ def main():
     ))
 
     if not diff:
-        print(f"PASS: {hex_path} matches golden_model.py ({len(rtl_lines)} retirements).")
+        print(f"PASS: {hex_path} matches golden_model.py ({len(rtl_lines)} write/store records).")
         sys.exit(0)
     else:
         print(f"FAIL: {hex_path} — RTL retirement trace does not match golden_model.py!")

@@ -54,10 +54,6 @@ module id_stage import rv32i_pkg::*; (
   assign imm_u = {instr[31:12], 12'd0};
   assign imm_j = {{11{instr[31]}}, instr[31], instr[19:12], instr[20], instr[30:21], 1'b0};
 
-  /* verilator lint_off UNUSEDSIGNAL */
-  logic [31:0] imm_b_phase2_unused;
-  assign imm_b_phase2_unused = imm_b; // Used when Phase 2 branch decode is enabled
-  /* verilator lint_on UNUSEDSIGNAL */
 
   always_comb begin
     ctrl = '0;
@@ -94,6 +90,8 @@ module id_stage import rv32i_pkg::*; (
         ctrl.opb_sel   = OP_B_IMM;
         ctrl.wb_sel    = WB_ALU;
         imm = imm_i;
+        ctrl.illegal = (funct3 == 3'b001 && funct7 != 0) ||
+                       (funct3 == 3'b101 && !(funct7 inside {7'h00, 7'h20}));
         unique case (funct3)
           3'b000:  ctrl.alu_op = ALU_ADD;
           3'b111:  ctrl.alu_op = ALU_AND;
@@ -166,6 +164,7 @@ module id_stage import rv32i_pkg::*; (
       end
 
       7'b1100111: begin // JALR
+        ctrl.illegal = funct3 != 0;
         ctrl.reg_write = 1'b1;
         ctrl.is_jump   = 1'b1;
         ctrl.opa_sel   = OP_A_RS1;
@@ -175,20 +174,24 @@ module id_stage import rv32i_pkg::*; (
         imm = imm_i;
       end
 
-      7'b1110011: begin // SYSTEM (EBREAK = halt; ECALL arrives in Phase 2)
+      7'b1110011: begin // SYSTEM
         if (instr == 32'h0010_0073) begin
           ctrl.is_ebreak = 1'b1;
         end else if (instr == 32'h0000_0073) begin
-          // Phase 2: set ctrl.is_ecall = 1'b1 and wire exception redirect
           ctrl.is_ecall  = 1'b1;
         end else begin
           ctrl.illegal   = 1'b1;
         end
       end
 
+      7'b1100011: begin // BRANCH
+        ctrl.illegal       = funct3 inside {3'b010, 3'b011};
+        ctrl.is_branch     = !ctrl.illegal;
+        ctrl.branch_funct3 = funct3;
+        imm                = imm_b;
+      end
+
       default: begin
-        // Phase 2: Add 7'b1100011 (Branches: BEQ/BNE/BLT/BGE/BLTU/BGEU)
-        // using imm_b, ctrl.is_branch = 1'b1, and ctrl.branch_funct3 = funct3.
         ctrl.illegal = 1'b1;
       end
     endcase

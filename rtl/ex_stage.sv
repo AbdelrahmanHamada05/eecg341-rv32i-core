@@ -25,6 +25,7 @@ module ex_stage import rv32i_pkg::*; (
 
   logic [31:0] rs1_fwd, rs2_fwd;
   logic [31:0] op_a, op_b;
+  logic        branch_condition;
 
   always_comb begin
     unique case (fwd_a_sel)
@@ -41,6 +42,28 @@ module ex_stage import rv32i_pkg::*; (
 
   assign store_data = rs2_fwd;
 
+    // Branch comparator
+  always_comb begin
+    branch_condition = 1'b0;
+
+    if (ctrl.is_branch) begin
+      unique case (ctrl.branch_funct3)
+
+        3'b000: branch_condition = (rs1_fwd == rs2_fwd); // BEQ
+        3'b001: branch_condition = (rs1_fwd != rs2_fwd); // BNE
+
+        3'b100: branch_condition = ($signed(rs1_fwd) < $signed(rs2_fwd));  // BLT
+        3'b101: branch_condition = ($signed(rs1_fwd) >= $signed(rs2_fwd)); // BGE
+
+        3'b110: branch_condition = (rs1_fwd < rs2_fwd);  // BLTU
+        3'b111: branch_condition = (rs1_fwd >= rs2_fwd); // BGEU
+
+        default: branch_condition = 1'b0;
+
+      endcase
+    end
+  end
+
   always_comb begin
     op_a = (ctrl.opa_sel == OP_A_PC)  ? pc  : rs1_fwd;
     op_b = (ctrl.opb_sel == OP_B_IMM) ? imm : rs2_fwd;
@@ -53,13 +76,22 @@ module ex_stage import rv32i_pkg::*; (
       .result(alu_result)
   );
 
-  // JAL target  = PC + imm
-  // JALR target = (rs1 + imm) & ~1
-  // Phase 2: Add branch comparator using rs1_fwd, rs2_fwd, ctrl.branch_funct3
+   // Branch / Jump resolution
   always_comb begin
-    jump_taken = ctrl.is_jump;
-    if (ctrl.opa_sel == OP_A_RS1) jump_target = (rs1_fwd + imm) & ~32'd1;
-    else                          jump_target = pc + imm;
-  end
 
+    // Control transfer decision
+    jump_taken = ctrl.is_jump ||
+                 (ctrl.is_branch && branch_condition);
+
+    // Target address calculation
+    if (ctrl.is_jump && ctrl.opa_sel == OP_A_RS1) begin
+      // JALR: (rs1 + imm) & ~1
+      jump_target = (rs1_fwd + imm) & ~32'd1;
+    end
+    else begin
+      // JAL and Branch: PC + imm
+      jump_target = pc + imm;
+    end
+
+  end
 endmodule : ex_stage

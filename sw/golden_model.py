@@ -83,7 +83,7 @@ class RV32ICore:
         nbytes = {0: 1, 1: 2, 2: 4}[size]
         if addr % nbytes != 0:
             raise Trap(f"store address misaligned (0x{addr:08x})", self.pc)
-        self.mem[addr:addr + nbytes] = to_u32(value).to_bytes(nbytes, "little")
+        self.mem[addr:addr + nbytes] = to_u32(value).to_bytes(4, "little")[:nbytes]
 
     def log_reg_write(self, pc, rd, value):
         if rd != 0:
@@ -144,6 +144,8 @@ class RV32ICore:
 
         elif opcode == 0b0010011:  # I-type ALU
             a = self.read_reg(rs1)
+            if (funct3 == 1 and funct7 != 0) or (funct3 == 5 and funct7 not in (0, 32)):
+                raise Trap("illegal shift", pc)
             shamt = imm_i & 0x1F
             ops = {
                 0x0: lambda: to_u32(a + imm_i),
@@ -211,6 +213,8 @@ class RV32ICore:
             next_pc = to_u32(pc + imm_j)
 
         elif opcode == 0b1100111:  # JALR
+            if funct3 != 0:
+                raise Trap("illegal JALR", pc)
             target = to_u32((self.read_reg(rs1) + imm_i) & ~1)
             self.write_reg(rd, next_pc)
             self.log_reg_write(pc, rd, next_pc)
