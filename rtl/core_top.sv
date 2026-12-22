@@ -7,7 +7,7 @@
 // ============================================================
 module core_top import rv32i_pkg::*; (
     input logic clk,
-    input logic dynamic_en,
+    input logic dynamic_en, cache_en, tlb_en,
     input logic rst_n
 );
 
@@ -15,6 +15,7 @@ module core_top import rv32i_pkg::*; (
   logic [31:0] if_pc, if_instr;
   logic        stall_if, stall_id, bubble_ex;
   logic        jump_taken_ex;
+  logic        mem_wait;
   logic [31:0] jump_target_ex;
 
   localparam logic [31:0] TRAP_VECTOR = 32'h100;
@@ -35,7 +36,7 @@ module core_top import rv32i_pkg::*; (
       .predicted_pc,
       .clk           (clk),
       .rst_n         (rst_n),
-      .stall         (stall_if),
+      .stall         (stall_if || mem_wait),
       .pc_sel_jump   (redirect),
       .pc_jump_target(redirect_pc),
       .pc_out        (if_pc),
@@ -55,7 +56,7 @@ module core_top import rv32i_pkg::*; (
       ifid_valid_q <= 1'b0;
       ifid_pc_q    <= 32'd0;
       ifid_instr_q <= 32'h0000_0013;
-    end else if (!stall_id) begin
+    end else if (!stall_id && !mem_wait) begin
       ifid_valid_q <= 1'b1;
       ifid_next_q  <= predicted_pc;
       ifid_pc_q    <= if_pc;
@@ -104,6 +105,12 @@ module core_top import rv32i_pkg::*; (
       idex_rs1_addr_q <= 5'd0;
       idex_rs2_addr_q <= 5'd0;
       idex_rd_addr_q  <= 5'd0;
+    end else if (mem_wait) begin
+      // Preserve WB forwarding while the EX stage is stalled.
+      if (wb_rd_we && wb_rd_addr != 0) begin
+        if (wb_rd_addr == idex_rs1_addr_q) idex_rs1_q <= wb_rd_data;
+        if (wb_rd_addr == idex_rs2_addr_q) idex_rs2_q <= wb_rd_data;
+      end
     end else if (redirect || bubble_ex) begin
       idex_valid_q    <= 1'b0;
       idex_ctrl_q     <= '0;
@@ -157,12 +164,13 @@ module core_top import rv32i_pkg::*; (
   assign misaligned = (idex_ctrl_q.mem_read || idex_ctrl_q.mem_write) &&
       ((idex_ctrl_q.mem_size == 2 && |ex_alu_result[1:0]) ||
        (idex_ctrl_q.mem_size == 1 && ex_alu_result[0]));
-  assign trap_ex = idex_valid_q && (idex_ctrl_q.illegal || idex_ctrl_q.is_ecall || misaligned);
+  assign trap_ex = !mem_wait && idex_valid_q && (idex_ctrl_q.illegal || idex_ctrl_q.is_ecall || misaligned);
   assign halt_ex = idex_valid_q && idex_ctrl_q.is_ebreak;
-  assign resolve_branch = idex_valid_q && idex_ctrl_q.is_branch;
+  assign resolve_branch = !mem_wait && idex_valid_q && idex_ctrl_q.is_branch;
   assign actual_pc = jump_taken_ex ? jump_target_ex : idex_pc_q + 4;
   assign mispredict = resolve_branch && idex_next_q != actual_pc;
-  assign redirect = trap_ex || halt_ex || mispredict || (idex_valid_q && idex_ctrl_q.is_jump);
+  assign redirect = !mem_wait && (trap_ex || halt_ex || mispredict ||
+                                  (idex_valid_q && idex_ctrl_q.is_jump));
   assign redirect_pc = trap_ex ? TRAP_VECTOR : halt_ex ? idex_pc_q : actual_pc;
 
   // ============== EX/MEM register ==============
@@ -178,7 +186,7 @@ module core_top import rv32i_pkg::*; (
       exmem_store_data_q <= 32'd0;
       exmem_pc4_q        <= 32'd0;
       exmem_rd_addr_q    <= 5'd0;
-    end else begin
+    end else if (!mem_wait) begin
       exmem_valid_q      <= idex_valid_q && !trap_ex;
       exmem_ctrl_q       <= trap_ex ? '0 : idex_ctrl_q;
       exmem_alu_result_q <= ex_alu_result;
@@ -192,6 +200,10 @@ module core_top import rv32i_pkg::*; (
   logic [31:0] mem_rdata;
 
   mem_stage mem_stage_inst (
+      .rst_n     (rst_n),
+      .cache_en  (cache_en),
+      .tlb_en    (tlb_en),
+      .waiting   (mem_wait),
       .clk       (clk),
       .valid     (exmem_valid_q),
       .ctrl      (exmem_ctrl_q),
@@ -218,7 +230,7 @@ module core_top import rv32i_pkg::*; (
       memwb_store_addr_q  <= 32'd0;
       memwb_store_data_q  <= 32'd0;
     end else begin
-      memwb_valid_q       <= exmem_valid_q;
+      memwb_valid_q       <= exmem_valid_q && !mem_wait;
       memwb_ctrl_q        <= exmem_ctrl_q;
       memwb_alu_result_q  <= exmem_alu_result_q;
       memwb_mem_rdata_q   <= mem_rdata;
