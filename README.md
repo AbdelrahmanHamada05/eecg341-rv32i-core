@@ -163,3 +163,12 @@ Each group must submit the following three items on Google Classroom:
 3. **Link to the Demo Video (~15 minutes):**
    * Record a clear ~15-minute demo video (e.g., uploaded to Google Drive / YouTube unlisted with view access enabled) running your testbenches in Verilator and walking through `dump.vcd` waveforms verifying baseline execution, hazards, branch prediction & precise exceptions, and cache/TLB behavior.
    * **Mandatory Participation:** **All group members must present and participate in the demo video**, clearly demonstrating their own individual contribution to the design and verification.
+
+## Optional Bonus: Assertions and Coverage
+
+The optional bonus adds pipeline invariant assertions and 31 named functional
+coverage points for hazards, branches, exceptions, and cache/TLB behavior.
+Run `make bonus` to build a separate coverage-enabled Verilator simulator,
+execute the existing regression in five configurations, and validate the
+coverage results. See [docs/bonus.md](docs/bonus.md) for the checks, coverage
+scope, and generated CSV reports.
